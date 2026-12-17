@@ -1,1 +1,13 @@
-tools.db
+.venv/
+.env/
+
+*.pyc
+__pycache__/
+
+build/
+dist/
+
+*.log
+*.sqlite3
+
+*.db

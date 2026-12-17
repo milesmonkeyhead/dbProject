@@ -93,12 +93,12 @@ class CRUD:
         result = self.conn.execute(f"SELECT * FROM {table}")
         return result.fetchall()
 
-    def read_row(self, table: str, column: str, value: str):
+    def read_row(self, table: str, row_id: str) -> list | None:
         result = self.conn.execute(
-            f"SELECT * FROM {table} WHERE {column} = ?",
-            (value,)
+            f"SELECT * FROM {table} WHERE id = ?",
+            (row_id,)
         )
-        return result.fetchall()
+        return result.fetchone()
     
     def read_cell(self, table: str, column: str, value: str, target_column: str):
         result = self.conn.execute(
@@ -107,17 +107,20 @@ class CRUD:
         )
         return result.fetchall()
     
-    def update(self, table: str, column: str, value: str, data: str):
+    def update_row(self, table: str, row_id: str, columns: list, values: list):
+        columns_sql = ', '.join(
+            [f"{column} = ?" for column in columns]
+        )
+        values.append(row_id)
+        sql = f"UPDATE {table} SET {columns_sql} WHERE id = ?"
         
         with self.conn:
-            self.conn.execute(
-                f"UPDATE {table} SET {column} = ? WHERE {column} = ?",
-                (data, value)
-            )
+            self.conn.execute(sql, values)
+        
 
-    def delete(self, table: str, column: str, value: str):
+    def delete(self, table: str, row_id: str):
         with self.conn:
             self.conn.execute(
-                f"DELETE FROM {table} WHERE {column} = ?",
-                (value,)
+                f"DELETE FROM {table} WHERE id = ?",
+                (row_id,)
             )

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+  <form action="/update" method="POST">
+    <input type="hidden" name="id" value="{{ record[0] }}" />
+    <table>
+      <tr>
+        <th>Machine Type</th>
+        <th>Machine Name</th>
+        <th>Manufacturer</th>
+        <th>Model</th>
+      </tr>
+
+      <tr>
+        <td><input type="text" list="machine-types" name="machine_type" value="{{ record[1] }}" /></td>
+        <td><input type="text" name="machine_name" value="{{ record[2] }}" /></td>
+        <td><input type="text" list="manufacturers" name="manufacturer" value="{{ record[3] }}" /></td>
+        <td><input type="text" list="models" name="model" value="{{ record[4] }}" /></td>
+      </tr> 
+
+      <datalist id="machine-types">
+        <option value="FDM Printer"></option>
+        <option value="SLA Printer"></option>
+      </datalist>
+      <datalist id="manufacturers">
+        <option value="Prusa"></option>
+      </datalist>
+      <datalist id="models">
+        <option value="i3 MK3S+"></option>
+      </datalist>
+    </table>
+    <button type="submit">          
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+        <polyline points="17 21 17 13 7 13 7 21"></polyline>
+        <polyline points="7 3 7 8 15 8"></polyline>
+      </svg>
+    </button>
+  </form>
+
+</body>
+</html>

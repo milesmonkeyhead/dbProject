@@ -1,0 +1,28 @@
+INPUT_PATH = SCRIPT_DIR / "Untitled spreadsheet - Sheet1.csv"
+
+def read_data_from_csv(x):
+    with open(x, "r", encoding="utf8") as file:
+        data = [tuple(line.strip().split(",")) for line in file]
+        columns = data.pop(0)
+    return(columns, data)
+def create_table_from_csv(DB_PATH, INPUT_PATH):
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    
+    columns, data = read_data_from_csv(INPUT_PATH)
+    
+    cursor.execute(f"""
+        CREATE TABLE IF NOT EXISTS tools (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            {", ".join(f"{column} TEXT" for column in columns)}
+            )
+    """
+    )
+    
+    cursor.executemany(
+        f"INSERT INTO tools ({", ".join(columns)}) VALUES ({", ".join("?" for _ in columns)})",
+        data
+    )
+    
+    conn.commit()
+    conn.close()

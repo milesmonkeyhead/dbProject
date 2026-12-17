@@ -1,0 +1,70 @@
+# Database initialization and schema migration
+def init_database(conn):
+    schema_list = [
+        {"version": 1, "fn": schema_v1},
+        {"version": 2, "fn": schema_v2},
+        #{"version": 3, "fn": update_database.schema_v3}
+    ]
+    ensure_info_table(conn)
+    current_version = get_version(conn)
+    for schema in schema_list:
+        if current_version < schema["version"]:
+            schema["fn"](conn)
+            set_version(conn, schema["version"])
+    
+def ensure_info_table(conn):
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS info (
+            key TEXT PRIMARY KEY,
+            value TEXT
+        )
+    """)
+    conn.commit()
+
+def get_version(conn):
+    cursor = conn.cursor()
+    result = cursor.execute(
+        "SELECT value FROM info WHERE key = ?",
+        ("current_version",)
+    )
+    row = result.fetchone()
+    return int(row[0]) if row else 0
+
+def set_version(conn, version):
+    conn.execute(
+        "INSERT OR REPLACE INTO info (key, value) VALUES (?, ?)",
+        ("current_version", str(version))    
+    )
+    conn.commit()
+
+# Migration functions for database versions
+def schema_v1(conn):
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS tools (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            machine_type TEXT,
+            machine_name TEXT,
+            manufacturer TEXT,
+            model TEXT
+        )
+    """
+    )
+    conn.commit()
+
+def schema_v2(conn):
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS materials (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            category TEXT,
+            name TEXT
+        )
+    """
+    )
+    conn.execute(
+    "ALTER TABLE tools ADD COLUMN material_group TEXT" 
+    )
+    conn.commit() 
+
+def schema_v3(conn):
+    pass

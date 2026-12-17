@@ -1,0 +1,252 @@
+================================================================================
+PYTHON & SQLITE REFERENCE GUIDE (FROM SCRATCH TO RELATIONAL TABLES)
+================================================================================
+
+1. WHY SQLITE (VS. JSON / TINYDB)
+--------------------------------------------------------------------------------
+- Zero Setup: Built directly into Python via `import sqlite3` (no pip install or
+  background database server required).
+- Single-File Portability: Your entire database lives in one `.db` file. To move
+  from a laptop to a Raspberry Pi, simply copy the `.db` file alongside your
+  `.py` script.
+- Fast & Safe: Reads/updates only the specific rows needed (instead of rewriting
+  the entire file like JSON) and protects against corruption if a script crashes.
+- Inspecting Files: `.db` files are binary (not plain text). View them like a
+  spreadsheet using "DB Browser for SQLite" or the "SQLite Viewer" VS Code
+  extension.
+- Raspberry Pi Tip: MicroSD cards can wear out under heavy continuous writes.
+  Saving every few seconds or minutes is completely fine; avoid dozens of
+  writes per second if possible.
+
+
+2. CORE PYTHON `sqlite3` FUNCTIONS
+--------------------------------------------------------------------------------
+Every SQLite script uses two main objects: Connection (`conn`) and Cursor (`cursor`).
+
+A. Connection Functions (Managing the `.db` file)
+- `sqlite3.connect("file.db")`
+    Opens the database file (or creates a brand-new one if it doesn't exist).
+- `conn.cursor()`
+    Creates a cursor object used to send SQL commands and fetch results.
+- `conn.commit()`
+    Hits the "Save" button. Required after `INSERT`, `UPDATE`, or `DELETE` so
+    changes stick. (Not needed after `SELECT` or `CREATE TABLE`.)
+- `conn.rollback()`
+    Hits the "Undo" button, discarding unsaved changes since the last commit.
+- `conn.close()`
+    Safely closes the database file when finished.
+- `conn.row_factory = sqlite3.Row`
+    Optional setting that lets you read rows by column name (`row["name"]`)
+    instead of index numbers (`row[0]`).
+
+B. Cursor Functions (Running SQL & Reading Rows)
+- `cursor.execute(sql, parameters)`
+    Runs a single SQL command. Pass variables safely as a tuple using `?`:
+    `cursor.execute("SELECT * FROM tools WHERE id = ?", (1,))`
+- `cursor.executemany(sql, list_of_tuples)`
+    Runs the same SQL command across a whole list of tuples in one fast batch.
+    (Note: A 1-item tuple in Python requires a trailing comma: `("PLA",)`.)
+- `cursor.executescript(sql_string)`
+    Runs multiple SQL statements separated by semicolons (`;`) at once.
+- `cursor.fetchone()`
+    Grabs only the next single matching row (or `None` if no match).
+- `cursor.fetchall()`
+    Grabs all remaining matching rows as a list of tuples.
+- `cursor.fetchmany(size)`
+    Grabs a specific chunk of rows (useful for very large tables).
+- `cursor.lastrowid`
+    Property returning the auto-generated `id` of the row you just inserted.
+
+
+3. SQL DATA TYPES & COLUMN RULES
+--------------------------------------------------------------------------------
+SQLite uses 5 core data types:
+- `INTEGER` : Whole numbers (`1`, `42`, `0` / `1` for False / True)
+- `REAL`    : Decimal numbers (`0.4`, `19.99`)
+- `TEXT`    : Strings, dates, or JSON text (`"Prusa MK4"`)
+- `BLOB`    : Raw binary files (images, audio)
+- `NULL`    : Empty / missing value (`None` in Python)
+
+Common Column Constraints:
+- `PRIMARY KEY`   : Unique fingerprint for each row; prevents duplicates, blocks
+                    blanks, and speeds up lookups. `id INTEGER PRIMARY KEY`
+                    auto-numbers rows `1, 2, 3...` automatically.
+- `AUTOINCREMENT` : Optional add-on to `INTEGER PRIMARY KEY` that prevents
+                    deleted IDs from ever being reused. Usually omitted unless
+                    strictly needed.
+- `UNIQUE`        : Prevents two rows from having the same value in that column.
+- `NOT NULL`      : Forces the column to always have a value.
+- `DEFAULT val`   : Automatically fills in `val` if no value is provided.
+
+Column & Table Naming Rules:
+- Best practice is `snake_case` (all lowercase with underscores, e.g.,
+  `machine_type`).
+- SQL keywords are case-insensitive (`SELECT` == `select`), written in ALL CAPS
+  by convention to stand out from table/column names.
+- Avoid spaces, hyphens (`-`), leading digits (`1st_tool`), and reserved SQL
+  words (`order`, `table`, `select`, `where`).
+
+
+4. THE 4 CORE SQL ACTIONS (CRUD)
+--------------------------------------------------------------------------------
+Always use `?` placeholders for values to prevent syntax errors from quotes/
+apostrophes and protect against SQL injection.
+
+- CREATE (Insert):
+  `cursor.execute("INSERT INTO tools (machine_type, name) VALUES (?, ?)", ("FDM Printer", "Prusa #1"))`
+  Use `INSERT OR IGNORE INTO ...` to cleanly skip duplicates on `UNIQUE` columns.
+
+- READ (Select):
+  `cursor.execute("SELECT id, name FROM tools WHERE status = ? ORDER BY name ASC", ("Ready",))`
+  Use `*` to select all columns (`SELECT * FROM tools`).
+
+- UPDATE:
+  `cursor.execute("UPDATE tools SET status = ? WHERE name = ?", ("Printing", "Prusa #1"))`
+  WARNING: Always include `WHERE`, or SQL will overwrite every row in the table.
+
+- DELETE:
+  `cursor.execute("DELETE FROM tools WHERE id = ?", (3,))`
+  WARNING: Always include `WHERE`, or SQL will wipe the entire table.
+
+
+5. SINGLE-TABLE DESIGN & UPDATING SCHEMAS
+--------------------------------------------------------------------------------
+- One Row = One Physical Item: If you have multiple FDM printers, create one
+  row per physical machine with `machine_type` as a shared category column and
+  `name` (or serial number) as the `UNIQUE` column.
+- Updating Table Structure: `CREATE TABLE IF NOT EXISTS` does nothing if the
+  table already exists in your `.db` file. When changing columns or rules
+  during setup, delete the `.db` file once (or run `DROP TABLE IF EXISTS tools`)
+  so the new schema is built cleanly.
+
+
+6. RELATIONAL TABLES, FOREIGN KEYS & JOINS
+--------------------------------------------------------------------------------
+Instead of repeating text or stuffing comma-separated lists into one cell, split
+data into separate tables and connect them using ID numbers:
+- `PRIMARY KEY` (Anchor): Unique `id` on a row (`tools.id`).
+- `FOREIGN KEY` (Pointer): Column in another table referencing that `id`
+  (`tool_materials.tool_id`).
+- Enable Enforcement: Always run `cursor.execute("PRAGMA foreign_keys = ON")`
+  right after connecting so SQLite verifies every ID link is valid.
+
+The 3 Relationship Types:
+1. One-to-Many (Most Common):
+   1 Machine -> Many Maintenance Logs. Put `tool_id` directly inside the
+   `maintenance_logs` table.
+2. Many-to-Many:
+   Many Machines <-> Many Materials. Create a 3rd bridge table (`tool_materials`)
+   holding `(tool_id, material_id)`.
+3. One-to-One:
+   1 Machine -> 1 Network Config. Put `tool_id UNIQUE` in the second table.
+
+Reading Linked Tables (`JOIN`):
+- `JOIN` (or `INNER JOIN`): Returns only rows that have matching IDs in both tables.
+- `LEFT JOIN`: Returns all rows from the left table, even if they have no match
+  yet in the right table.
+
+Multiple Tables vs. Multiple `.db` Files:
+- Keep all related tables (`tools`, `materials`, `logs`, `projects`) inside ONE
+  `.db` file so `FOREIGN KEY` constraints work automatically.
+- If you ever need to query across two completely separate `.db` files, mount
+  the second file temporarily with:
+  `cursor.execute("ATTACH DATABASE 'other.db' AS other")`
+  and reference tables as `other.table_name` (note: foreign keys are NOT
+  enforced across separate `.db` files).
+
+
+7. COMPLETE PORTABLE RELATIONAL TEMPLATE (LAPTOP & RASPBERRY PI)
+--------------------------------------------------------------------------------
+import sqlite3
+from pathlib import Path
+
+# Always anchors the .db file next to this Python script
+db_path = Path(__file__).parent / "workshop.db"
+conn = sqlite3.connect(db_path)
+conn.row_factory = sqlite3.Row
+cursor = conn.cursor()
+
+# Enforce foreign key relationships
+cursor.execute("PRAGMA foreign_keys = ON")
+
+# 1. Machines Table
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS tools (
+        id INTEGER PRIMARY KEY,
+        machine_type TEXT NOT NULL,
+        name TEXT UNIQUE NOT NULL,
+        status TEXT DEFAULT 'Ready'
+    )
+""")
+
+# 2. Materials Table
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS materials (
+        id INTEGER PRIMARY KEY,
+        name TEXT UNIQUE NOT NULL,
+        category TEXT
+    )
+""")
+
+# 3. Many-to-Many Linking Table
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS tool_materials (
+        tool_id INTEGER,
+        material_id INTEGER,
+        PRIMARY KEY (tool_id, material_id),
+        FOREIGN KEY (tool_id) REFERENCES tools(id) ON DELETE CASCADE,
+        FOREIGN KEY (material_id) REFERENCES materials(id) ON DELETE CASCADE
+    )
+""")
+
+# Insert Machines & Materials
+machines = [
+    ("FDM Printer", "Prusa #1", "Ready"),
+    ("FDM Printer", "Bambu A", "Printing"),
+    ("Laser Cutter", "Big Laser", "Ready"),
+]
+cursor.executemany(
+    "INSERT OR IGNORE INTO tools (machine_type, name, status) VALUES (?, ?, ?)",
+    machines,
+)
+
+materials = [
+    ("PLA", "Filament"),
+    ("PETG", "Filament"),
+    ("3mm Birch Plywood", "Sheet"),
+]
+cursor.executemany(
+    "INSERT OR IGNORE INTO materials (name, category) VALUES (?, ?)",
+    materials,
+)
+
+# Link Machines to Compatible Materials
+pairings = [
+    ("Prusa #1", "PLA"),
+    ("Prusa #1", "PETG"),
+    ("Bambu A", "PLA"),
+    ("Big Laser", "3mm Birch Plywood"),
+]
+cursor.executemany("""
+    INSERT OR IGNORE INTO tool_materials (tool_id, material_id)
+    VALUES (
+        (SELECT id FROM tools WHERE name = ?),
+        (SELECT id FROM materials WHERE name = ?)
+    )
+""", pairings)
+
+conn.commit()
+
+# Query via JOIN: Find all materials compatible with Prusa #1
+cursor.execute("""
+    SELECT materials.name, materials.category
+    FROM materials
+    JOIN tool_materials ON materials.id = tool_materials.material_id
+    JOIN tools ON tools.id = tool_materials.tool_id
+    WHERE tools.name = ?
+""", ("Prusa #1",))
+
+for row in cursor.fetchall():
+    print(f"- {row['name']} ({row['category']})")
+
+conn.close()
